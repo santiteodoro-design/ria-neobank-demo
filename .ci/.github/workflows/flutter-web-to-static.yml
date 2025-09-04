@@ -1,0 +1,54 @@
+name: Build Flutter Web to vercel-static
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # You can pin a version, e.g. "3.22.2"
+
+      - name: Create minimal Flutter project (web only)
+        run: |
+          flutter create . --platforms web
+          # Overwrite default lib/main.dart with ours from .ci
+          cp -f .ci/main.dart lib/main.dart
+          flutter pub get
+
+      - name: Build Flutter Web (release)
+        run: flutter build web --release
+
+      - name: Prepare SPA rewrites for Vercel (optional)
+        run: |
+          cat > build/web/vercel.json <<'JSON'
+          {
+            "rewrites": [
+              { "source": "/(.*)", "destination": "/index.html" }
+            ],
+            "headers": [
+              {
+                "source": "/main.dart.js",
+                "headers": [
+                  { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+                ]
+              }
+            ]
+          }
+          JSON
+
+      - name: Push build/web to vercel-static branch
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: vercel-static
+          folder: build/web
+          clean: true
